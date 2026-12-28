@@ -42,8 +42,7 @@ void drawPinInputBox() {
       uint16_t col = (millis() < shakeUntil) ? C_RED : C_BLUE;
       gfx->fillCircle(x, cy, 10, col);
     } else {
-      gfx->drawCircle(x, cy, 10, C_GRAY_3);
-      gfx->drawCircle(x, cy,  9, C_GRAY_3);
+      gfx->ring(x, cy, 10, 2, C_GRAY_3);
     }
   }
 }
@@ -71,18 +70,18 @@ void drawPinKey(uint8_t i, bool pressed) {
   }
 
   if (isBS) {
-    gfx->fillTriangle(cx - 18, cy, cx - 6, cy - 11, cx - 6, cy + 11, fg);
-    gfx->fillRect(cx - 6, cy - 7, 18, 14, fg);
+    // Tag outline: rounded box whose left end is cut to a point
+    gfx->shape(cx - 20, cy - 12, cx + 15, cy + 12, fg, [=](float x, float y) {
+      float dy = fabsf(y - cy);
+      float cut = (cx - 17 - x + dy) * 0.70711f;
+      return max(sdBox(x, y, cx - 2, cy, 16, 10, 3), cut);
+    });
     uint16_t xc = pressed ? C_WHITE : C_BLACK;
-    gfx->drawLine(cx - 2, cy - 5, cx + 8, cy + 5, xc);
-    gfx->drawLine(cx - 2, cy + 5, cx + 8, cy - 5, xc);
-    gfx->drawLine(cx - 1, cy - 5, cx + 8, cy + 4, xc);
-    gfx->drawLine(cx - 1, cy + 5, cx + 8, cy - 4, xc);
+    gfx->thickLine(cx - 2, cy - 4, cx + 6, cy + 4, 2.2f, xc);
+    gfx->thickLine(cx - 2, cy + 4, cx + 6, cy - 4, 2.2f, xc);
   } else if (isOK) {
-    for (int t = 0; t < 4; t++) {
-      gfx->drawLine(cx - 14, cy + t - 2,  cx - 4,  cy + 8 + t, fg);
-      gfx->drawLine(cx - 4,  cy + 8 + t,  cx + 15, cy - 9 + t, fg);
-    }
+    gfx->thickLine(cx - 13, cy, cx - 4, cy + 9, 3.6f, fg);
+    gfx->thickLine(cx - 4, cy + 9, cx + 13, cy - 8, 3.6f, fg);
   } else {
     gfx->setTextSize(3); gfx->setTextColor(fg);
     int16_t x1, y1; uint16_t w, h;

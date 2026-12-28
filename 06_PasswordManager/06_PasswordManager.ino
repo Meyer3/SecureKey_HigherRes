@@ -70,6 +70,7 @@ extern "C" {
 #include <Preferences.h>
 #include "pin_config.h"
 #include "theme.h"
+#include "smooth_font.h"
 #include "esp_system.h"     // esp_reset_reason() — logged at boot
 
 // HID transports are isolated to hid_usb.cpp / hid_ble.cpp — see above
@@ -79,7 +80,7 @@ Arduino_DataBus *bus = new Arduino_ESP32QSPI(
     LCD_CS, LCD_SCK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
 Arduino_GFX    *out = new Arduino_SH8601(
     bus, LCD_RST, 0, false, LCD_WIDTH, LCD_HEIGHT);
-Arduino_Canvas *gfx = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, out);
+SmoothCanvas   *gfx = new SmoothCanvas(LCD_WIDTH, LCD_HEIGHT, out);
 Adafruit_NeoPixel led(RGB_LED_COUNT, RGB_LED_PIN, NEO_GRB + NEO_KHZ800);
 Preferences      prefs;
 
@@ -803,11 +804,10 @@ void setup() {
     Serial.printf("[DB] %u passwords loaded\n", passwordCount);
   }
 
-  // Keep the logo a beat (it's been up during init), play the booting dots,
-  // then power-down fade.
+  // Keep the splash a beat (it's been up during init), play the booting dots;
+  // the lock screen then replaces them in place.
   while (millis() - bootSplashMs < 250) delay(10);
   bootDots(1800);
-  bootFadeOut();
 
   // Draw the UI immediately so the screen is always visible, even if BLE
   // has trouble coming up below.

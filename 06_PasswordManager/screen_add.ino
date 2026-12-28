@@ -116,10 +116,8 @@ static void drawSavedSplash() {
   glowCircle(cx, cy + 4, 56, 34, lerp565(C_BLACK, 0x362B, 140));
   gfx->fillCircle(cx, cy + 4, 32, lerp565(C_BLACK, 0x362B, 110));
   gfx->drawCircle(cx, cy + 4, 32, 0x362B);
-  for (int t = 0; t < 4; t++) {
-    gfx->drawLine(cx - 14, cy + t,      cx - 4,  cy + 12 + t, C_WHITE);
-    gfx->drawLine(cx - 4,  cy + 12 + t, cx + 16, cy - 8  + t, C_WHITE);
-  }
+  gfx->thickLine(cx - 14, cy + 4,  cx - 4,  cy + 14, 4, C_WHITE);
+  gfx->thickLine(cx - 4,  cy + 14, cx + 15, cy - 5,  4, C_WHITE);
   textCenter(LCD_HEIGHT/2 - 30, "SAVED", 4, C_WHITE);
   flushScreen();
 }
@@ -181,9 +179,7 @@ void drawAdd() {
     int16_t bx = LCD_WIDTH - SAFE_PAD - 36, by = STATUS_H + 6;
     gfx->fillRoundRect(bx, by, 36, 34, 6, C_GRAY_1);
     gfx->drawRoundRect(bx, by, 36, 34, 6, C_BLUE);
-    gfx->setTextSize(2); gfx->setTextColor(C_BLUE);
-    gfx->setCursor(bx + 8, by + 8);
-    gfx->print("OK");
+    textCenter(by + 10, "OK", 2, C_BLUE, bx + 18);
   }
 
   // Field label
@@ -205,14 +201,15 @@ void drawAdd() {
     gfx->setCursor(x + 12, y + 14);
     gfx->print(FIELD_HINTS[addField]);
   } else {
-    gfx->setTextColor(C_WHITE);
+    gfx->setMono(addField == 2);          // password: unambiguous glyphs
     textClipped(x + 12, y + 14, kbBuffer, 2, C_WHITE, w - 24);
   }
   // Cursor blink
   if ((millis() / 500) % 2) {
-    int16_t tx = x + 12 + (int16_t)kbLen * 12;
+    int16_t tx = x + 12 + (kbLen ? (int16_t)gfx->textWidth(kbBuffer) : 0);
     if (tx < x + w - 8) gfx->fillRect(tx + 2, y + 12, 2, 22, C_WHITE);
   }
+  gfx->setMono(false);
 
   // (progress dots removed — the nav bar already shows the "N/5" step,
   //  and the taller grid keyboard now needs that vertical space)

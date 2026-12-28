@@ -96,10 +96,8 @@ static void drawSearchBar() {
   // Magnifier glyph — blue while search is active
   uint16_t mc = listSearchMode ? C_BLUE : C_GRAY_4;
   int16_t cx = x + 14, cy = y + SEARCH_BAR_H/2;
-  gfx->drawCircle(cx, cy - 1, 6, mc);
-  gfx->drawCircle(cx, cy - 1, 5, mc);
-  gfx->drawLine(cx + 4, cy + 3, cx + 9, cy + 8, mc);
-  gfx->drawLine(cx + 5, cy + 3, cx + 9, cy + 7, mc);
+  gfx->ring(cx, cy - 1, 6, 2, mc);
+  gfx->thickLine(cx + 5, cy + 4, cx + 9, cy + 8, 2.4f, mc);
 
   // Query or placeholder
   gfx->setTextSize(2);
@@ -113,15 +111,13 @@ static void drawSearchBar() {
     // Clear (X) button on right when text present
     int16_t cxX = x + w - 18;
     int16_t cyX = y + SEARCH_BAR_H/2;
-    gfx->drawLine(cxX - 5, cyX - 5, cxX + 5, cyX + 5, C_GRAY_4);
-    gfx->drawLine(cxX - 5, cyX + 5, cxX + 5, cyX - 5, C_GRAY_4);
-    gfx->drawLine(cxX - 4, cyX - 5, cxX + 5, cyX + 4, C_GRAY_4);
-    gfx->drawLine(cxX - 4, cyX + 5, cxX + 5, cyX - 4, C_GRAY_4);
+    gfx->thickLine(cxX - 5, cyX - 5, cxX + 5, cyX + 5, 2, C_GRAY_4);
+    gfx->thickLine(cxX - 5, cyX + 5, cxX + 5, cyX - 5, 2, C_GRAY_4);
   }
 
   // Cursor blink when search mode active
   if (listSearchMode && (millis() / 500) % 2) {
-    int16_t tx = x + 32 + (int16_t)strlen(listQuery) * 12;
+    int16_t tx = x + 32 + (int16_t)gfx->textWidth(listQuery);
     if (tx < x + w - 20) gfx->fillRect(tx + 2, y + 10, 2, 20, C_WHITE);
   }
 }
@@ -139,14 +135,14 @@ static void drawListRow(int16_t rowY, const ListItem &item, bool pressed) {
   gfx->drawRoundRect(boxX, rowY + 3, boxW, boxH, 8, pressed ? C_BLUE : C_GRAY_2);
 
   // Letter avatar — first letter of the title (red ring = favorite)
-  char first = item.title[0] ? item.title[0] : '?';
-  drawAvatar(boxX + 34, rowY + 3 + boxH / 2, first, item.favorite != 0);
+  drawAvatar(boxX + 34, rowY + 3 + boxH / 2, item.title, item.favorite != 0);
 
+  int16_t textW = boxW - (item.favorite ? 128 : 104);   // keep clear of the heart
   gfx->setTextSize(2); gfx->setTextColor(C_WHITE);
-  textClipped(boxX + 70, rowY + 12, item.title, 2, C_WHITE, boxW - 104);
+  textClipped(boxX + 70, rowY + 17, item.title, 2, C_WHITE, textW);
 
   gfx->setTextSize(1); gfx->setTextColor(C_GRAY_4);
-  textClipped(boxX + 70, rowY + 37, item.folder, 1, C_GRAY_4, boxW - 104);
+  textClipped(boxX + 70, rowY + 42, item.folder, 1, C_GRAY_4, textW);
 
   // Small red heart for favorited entries (left of the chevron)
   if (item.favorite)
@@ -154,10 +150,7 @@ static void drawListRow(int16_t rowY, const ListItem &item, bool pressed) {
 
   // Drawn chevron (thicker, cleaner than the '>' glyph)
   int16_t chx = boxX + boxW - 20, chy = rowY + 3 + boxH/2;
-  for (int t = 0; t < 2; t++) {
-    gfx->drawLine(chx - 4 + t, chy - 7, chx + 4 + t, chy,     C_GRAY_3);
-    gfx->drawLine(chx + 4 + t, chy,     chx - 4 + t, chy + 7, C_GRAY_3);
-  }
+  drawChevron(chx, chy, 3.5f, 7, 2, C_GRAY_3);
 }
 
 void drawList() {

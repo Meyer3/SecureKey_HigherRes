@@ -13,16 +13,11 @@ uint16_t lerp565(uint16_t a, uint16_t b, uint8_t t) {
   return (r << 11) | (g << 5) | bl;
 }
 
-//  Radial glow: concentric filled bands fading from black (outer) to
-//  `col` (inner).  On the pure-black AMOLED this reads as a light halo.
+//  Radial glow: smooth gradient fading from black (outer) to `col`
+//  (inner).  On the pure-black AMOLED this reads as a light halo.
 void glowCircle(int16_t cx, int16_t cy, int16_t rOuter, int16_t rInner,
                 uint16_t col) {
-  const int BANDS = 8;
-  for (int i = 0; i <= BANDS; i++) {
-    int16_t r = rOuter - (int32_t)(rOuter - rInner) * i / BANDS;
-    uint16_t c = lerp565(C_BLACK, col, (uint8_t)((int32_t)i * 255 / BANDS));
-    gfx->fillCircle(cx, cy, r, c);
-  }
+  gfx->glow(cx, cy, rOuter, rInner, col);
 }
 
 //  Curated avatar palette — vivid but balanced on black (RGB565).
@@ -54,21 +49,20 @@ void textCenter(int16_t y, const char *s, uint8_t sz,
   gfx->print(s);
 }
 
-// Clip text to maxW pixels; append "~" if truncated
+// Clip text to maxW pixels; append an ellipsis if truncated
 void textClipped(int16_t x, int16_t y, const char *s,
                  uint8_t sz, uint16_t col, uint16_t maxW) {
   gfx->setTextSize(sz); gfx->setTextColor(col);
-  uint16_t charW = 6 * sz;
-  int maxChars = maxW / charW;
-  if ((int)strlen(s) <= maxChars) {
-    gfx->setCursor(x, y); gfx->print(s);
-  } else {
-    char buf[64];
-    int n = min(maxChars - 1, 62);
-    strncpy(buf, s, n); buf[n] = 0;
-    strcat(buf, "~");
-    gfx->setCursor(x, y); gfx->print(buf);
-  }
+  gfx->setCursor(x, y);
+  if (gfx->textWidth(s) <= maxW) { gfx->print(s); return; }
+
+  const char *ELLIPSIS = "\xE2\x80\xA6";
+  uint16_t room = maxW - gfx->textWidth(ELLIPSIS);
+  const char *p = s, *end = s + strlen(s);
+  size_t n = 0;                               // bytes that fit, whole characters
+  while (utf8Next(p, end) && gfx->textWidth(s, p - s) <= room) n = p - s;
+  gfx->write((const uint8_t *)s, n);
+  gfx->print(ELLIPSIS);
 }
 
 // ── 7-segment digit ──────────────────────────────────────────
@@ -104,17 +98,11 @@ void draw7SegColon(int16_t x, int16_t y, int16_t h,
 
 // ── Key icon (42×42, used by list rows) ──────────────────────
 void drawKeyIcon(int16_t x, int16_t y) {
-  // Background rounded square
   gfx->fillRoundRect(x, y, 42, 42, 10, C_GRAY_1);
   gfx->drawRoundRect(x, y, 42, 42, 10, C_GRAY_2);
-  // Key ring (3 px thick circle)
   int16_t cx = x + 14, cy = y + 21;
-  gfx->drawCircle(cx, cy, 7, C_WHITE);
-  gfx->drawCircle(cx, cy, 6, C_WHITE);
-  gfx->drawCircle(cx, cy, 5, C_WHITE);
-  // Key shaft
+  gfx->ring(cx, cy, 7, 3, C_WHITE);
   gfx->fillRect(cx + 5, cy - 2, 19, 5, C_WHITE);
-  // Key teeth
   gfx->fillRect(cx + 17, cy - 7, 4, 5, C_WHITE);
   gfx->fillRect(cx + 23, cy - 7, 4, 5, C_WHITE);
 }
@@ -122,28 +110,50 @@ void drawKeyIcon(int16_t x, int16_t y) {
 // ── Heart icon ───────────────────────────────────────────────
 //  filled=true  → solid heart (used red for a favorite)
 //  filled=false → outline only (hollowed out with the bg colour)
-static void heartFill(int16_t cx, int16_t cy, int16_t r, uint16_t col) {
-  gfx->fillCircle(cx - r/2, cy - r/3, (r + 1)/2, col);
-  gfx->fillCircle(cx + r/2, cy - r/3, (r + 1)/2, col);
-  gfx->fillTriangle(cx - r, cy - r/5, cx + r, cy - r/5, cx, cy + r, col);
+static void heartFill(int16_t cx, int16_t cy, int16_t r, float inset, uint16_t col) {
+  gfx->shape(cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2, col,
+             [=](float x, float y) { return sdHeart(x - cx, y - cy, r) + inset; });
 }
 void drawHeart(int16_t cx, int16_t cy, int16_t r, bool filled,
                uint16_t col, uint16_t bg) {
-  heartFill(cx, cy, r, col);
-  if (!filled) heartFill(cx, cy, r - 3, bg);   // hollow → outline
+  heartFill(cx, cy, r, 0, col);
+  if (!filled) heartFill(cx, cy, r, 2, bg);   // hollow → outline
+}
+
+// ── Padlock shackle ──────────────────────────────────────────
+//  Half ring (centre line radius r, `width` thick) around (cx, cy) with
+//  two straight legs running `leg` px down into the lock body.
+void drawShackle(int16_t cx, int16_t cy, float r, float width, int16_t leg, uint16_t col) {
+  int16_t m = r + width;
+  gfx->shape(cx - m, cy - m, cx + m, cy + leg, col, [=](float x, float y) {
+    float dx = fabsf(x - cx), dy = y - cy;
+    float d = dy < 0 ? sqrtf(dx * dx + dy * dy) - r : dx - r;
+    return fabsf(d) - width / 2;
+  });
+}
+
+// ── Chevron ──────────────────────────────────────────────────
+//  Centred on (cx, cy), 2*h tall; dx > 0 points right, dx < 0 left.
+void drawChevron(int16_t cx, int16_t cy, float dx, float h, float width, uint16_t col) {
+  float m = fabsf(dx) + width;
+  gfx->shape(cx - m - 1, cy - h - width, cx + m + 1, cy + h + width, col,
+             [=](float x, float y) {            // mirrored about cy: one segment
+    return sdSegment(x, fabsf(y - cy), cx - dx, h, cx + dx, 0, width / 2);
+  });
 }
 
 // ── BLE icon ─────────────────────────────────────────────────
 void drawBleIcon(int16_t x, int16_t y, uint16_t col) {
-  int16_t cx = x + 7;
-  gfx->drawFastVLine(cx,     y,     20, col);
-  gfx->drawFastVLine(cx + 1, y,     20, col);
-  gfx->drawLine(cx,     y,       cx + 6, y + 5,   col);
-  gfx->drawLine(cx + 6, y + 5,   cx - 3, y + 10,  col);
-  gfx->drawLine(cx,     y + 1,   cx + 6, y + 6,   col);
-  gfx->drawLine(cx - 3, y + 10,  cx + 6, y + 15,  col);
-  gfx->drawLine(cx + 6, y + 15,  cx,     y + 20,  col);
-  gfx->drawLine(cx - 3, y + 9,   cx + 6, y + 14,  col);
+  // Bluetooth rune, 20 px tall: stem plus two mirrored strokes
+  const float cx = x + 7, cy = y + 10, w = 0.9f;
+  gfx->shape(x, y - 1, x + 14, y + 21, col, [=](float px, float py) {
+    float dy = fabsf(py - cy);
+    float stem = sdSegment(px, dy, cx, 0, cx, 9.5f, w);
+    float tip  = sdSegment(px, dy, cx, 9.5f, cx + 5, 4.8f, w);
+    float arm  = min(sdSegment(px, dy, cx + 5, 4.8f, cx, 0, w),
+                     sdSegment(px, dy, cx - 5, 4.8f, cx, 0, w));
+    return min(stem, min(tip, arm));
+  });
 }
 
 // ── Status bar (SecureKey wordmark on left, BLE + WiFi on right) ──────
@@ -186,14 +196,22 @@ void drawStatusBar() {
 // ── Letter avatar (password list rows) ───────────────────────
 //  46 px circle, colour picked from the letter (like contact apps),
 //  white letter, red ring when favorited.
-void drawAvatar(int16_t cx, int16_t cy, char letter, bool fav) {
-  uint16_t col = avatarColor(letter);
+void drawAvatar(int16_t cx, int16_t cy, const char *title, bool fav) {
+  uint16_t col = avatarColor(title[0] ? title[0] : '?');
   // Letter colour darkened toward black for the disc, full colour ring —
   // gives a subtle "duotone" depth instead of a flat blob.
   gfx->fillCircle(cx, cy, 23, lerp565(C_BLACK, col, 110));
-  gfx->drawCircle(cx, cy, 23, fav ? C_RED : col);
-  gfx->drawCircle(cx, cy, 22, fav ? C_RED : col);
-  char b[2] = { (char)toupper(letter), 0 };
+  gfx->ring(cx, cy, 23, 2, fav ? C_RED : col);
+  // First character of the title, upper-cased (incl. Latin-1 umlauts)
+  const char *p = title;
+  uint16_t cp = utf8Next(p, title + strlen(title));
+  if (!cp) cp = '?';
+  if ((cp >= 'a' && cp <= 'z') || (cp >= 0xE0 && cp <= 0xFE && cp != 0xF7)) cp -= 32;
+  char b[4] = { 0 };
+  if (cp < 0x80)       { b[0] = cp; }
+  else if (cp < 0x800) { b[0] = 0xC0 | (cp >> 6);  b[1] = 0x80 | (cp & 0x3F); }
+  else                 { b[0] = 0xE0 | (cp >> 12); b[1] = 0x80 | ((cp >> 6) & 0x3F);
+                         b[2] = 0x80 | (cp & 0x3F); }
   gfx->setTextSize(3); gfx->setTextColor(C_WHITE);
   int16_t x1, y1; uint16_t w, h;
   gfx->getTextBounds(b, 0, 0, &x1, &y1, &w, &h);
@@ -211,33 +229,18 @@ void drawNavBar(const char *title, bool showBack,
     int16_t bcx = SAFE_PAD + 17, bcy = y + 23;
     gfx->fillCircle(bcx, bcy, 17, C_GRAY_1);
     gfx->drawCircle(bcx, bcy, 17, C_GRAY_2);
-    for (int t = 0; t < 3; t++) {
-      gfx->drawLine(bcx + 4 - t, bcy - 8, bcx - 5 - t, bcy,     C_WHITE);
-      gfx->drawLine(bcx - 5 - t, bcy,     bcx + 4 - t, bcy + 8, C_WHITE);
-    }
+    drawChevron(bcx - 1, bcy, -4.5f, 8, 2.6f, C_WHITE);
   }
 
   int16_t titleX = showBack ? SAFE_PAD + 46 : SAFE_PAD;
   int16_t titleW = LCD_WIDTH - titleX - SAFE_PAD
                    - (rightLabel ? 44 : 0);
-  gfx->setTextSize(2); gfx->setTextColor(C_WHITE);
-  gfx->setCursor(titleX, y + 14);
-  uint16_t cw = 12;
-  if (strlen(title) * cw > (uint16_t)titleW) {
-    char buf[32];
-    int n = min((int)(titleW / cw), 31);
-    strncpy(buf, title, n); buf[n] = 0;
-    gfx->print(buf);
-  } else {
-    gfx->print(title);
-  }
+  textClipped(titleX, y + 16, title, 2, C_WHITE, titleW);
 
   if (rightLabel) {
     gfx->fillRoundRect(LCD_WIDTH - SAFE_PAD - 36, y + 6, 36, 34, 6, C_GRAY_1);
     gfx->drawRoundRect(LCD_WIDTH - SAFE_PAD - 36, y + 6, 36, 34, 6, C_GRAY_2);
-    gfx->setTextSize(2); gfx->setTextColor(C_WHITE);
-    gfx->setCursor(LCD_WIDTH - SAFE_PAD - 28, y + 14);
-    gfx->print(rightLabel);
+    textCenter(y + 16, rightLabel, 2, C_WHITE, LCD_WIDTH - SAFE_PAD - 18);
   }
 
   // Bottom separator

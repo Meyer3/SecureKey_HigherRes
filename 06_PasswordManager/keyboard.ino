@@ -143,21 +143,8 @@ void kbDrawSuggestions(int16_t y) {
     gfx->fillRoundRect(x, y, pillW, 30, 6, C_GRAY_1);
     gfx->drawRoundRect(x, y, pillW, 30, 6, C_WHITE);
     gfx->setTextSize(1); gfx->setTextColor(C_WHITE);
-    int16_t x1,y1; uint16_t tw,th;
-    int maxChars = (pillW - 8) / 6;
-    char buf[32];
-    if ((int)strlen(kbSuggestions[i]) > maxChars && maxChars > 1) {
-      strncpy(buf, kbSuggestions[i], maxChars - 1);
-      buf[maxChars - 1] = 0;
-      strcat(buf, "~");
-      gfx->getTextBounds(buf, 0, 0, &x1, &y1, &tw, &th);
-      gfx->setCursor(x + (pillW - (int16_t)tw)/2, y + 11);
-      gfx->print(buf);
-    } else {
-      gfx->getTextBounds(kbSuggestions[i], 0, 0, &x1, &y1, &tw, &th);
-      gfx->setCursor(x + (pillW - (int16_t)tw)/2, y + 11);
-      gfx->print(kbSuggestions[i]);
-    }
+    int16_t tw = min((int)gfx->textWidth(kbSuggestions[i]), pillW - 8);
+    textClipped(x + (pillW - tw)/2, y + 11, kbSuggestions[i], 1, C_WHITE, pillW - 8);
   }
 }
 
@@ -244,7 +231,10 @@ bool kbHandleTap(int16_t tx, int16_t ty) {
   } else if (cell == KB_CELL_SPACE) {
     emit = ' ';
   } else if (cell == KB_CELL_DEL) {
-    if (kbLen > 0) { kbBuffer[--kbLen] = 0; }
+    // Drop one whole UTF-8 character (skip back over continuation bytes)
+    while (kbLen > 0 && ((uint8_t)kbBuffer[kbLen - 1] & 0xC0) == 0x80) kbLen--;
+    if (kbLen > 0) kbLen--;
+    kbBuffer[kbLen] = 0;
     kbUpdateSuggestions();
     return true;
   } else { // OK

@@ -47,12 +47,12 @@ static void drawDetailRow(int16_t y, const char *label,
       gfx->fillCircle(dotX + i * 17, dotY, 5, C_WHITE);
   } else {
     textClipped(x + 14, y + 26, value[0] ? value : "-",
-                2, C_WHITE, w - 62);
+                2, C_WHITE, w - 68);
   }
 
   // Right action hint
   gfx->setTextSize(1); gfx->setTextColor(C_BLUE);
-  gfx->setCursor(x + w - 38, y + DET_ROW_H/2 - 4);
+  gfx->setCursor(x + w - 46, y + DET_ROW_H/2 - 4);
   gfx->print("TYPE");
 }
 

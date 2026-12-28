@@ -78,10 +78,7 @@ static void drawHomeIcon(int16_t cx, int16_t cy, uint8_t type, uint16_t bg) {
   switch (type) {
     case 0: { // padlock
       gfx->fillRoundRect(cx - 22, cy - 6, 44, 32, 6, C_WHITE);
-      for (int t = 0; t < 4; t++) {
-        gfx->drawCircle(cx, cy - 12, 15 - t, C_WHITE);   // shackle (thick arc)
-      }
-      gfx->fillRect(cx - 15, cy - 12, 30, 14, bg);       // mask lower half of ring
+      drawShackle(cx, cy - 13, 13, 4.5f, 9, C_WHITE);
       gfx->fillCircle(cx, cy + 6, 4, bg);                 // keyhole
       gfx->fillRect(cx - 2, cy + 6, 4, 11, bg);
       break;
@@ -92,14 +89,15 @@ static void drawHomeIcon(int16_t cx, int16_t cy, uint8_t type, uint16_t bg) {
       break;
     }
     case 3: { // gear
-      for (int i = 0; i < 8; i++) {
-        float a = i * 0.7854f;                            // 45° steps
-        int16_t dx = (int16_t)(cos(a) * 24);
-        int16_t dy = (int16_t)(sin(a) * 24);
-        gfx->fillRect(cx + dx - 4, cy + dy - 4, 8, 8, C_WHITE);
-      }
-      gfx->fillCircle(cx, cy, 19, C_WHITE);
-      gfx->fillCircle(cx, cy, 8,  bg);
+      gfx->shape(cx - 28, cy - 28, cx + 28, cy + 28, C_WHITE, [=](float x, float y) {
+        float dx = fabsf(x - cx), dy = fabsf(y - cy);     // 8 teeth: fold to one
+        if (dy > dx) { float t = dx; dx = dy; dy = t; }
+        float ex = (dx + dy) * 0.70711f, ey = (dx - dy) * 0.70711f;
+        float teeth = min(sdBox(dx, dy, 20, 0, 6.5f, 4.5f, 1.5f),
+                          sdBox(ex, ey, 20, 0, 6.5f, 4.5f, 1.5f));
+        float r = sqrtf(dx * dx + dy * dy);
+        return max(min(teeth, r - 19.5f), 8.5f - r);      // disc + teeth - hole
+      });
       break;
     }
     case 5: { // flashlight (torch) — kept for completeness, no longer on home
@@ -172,17 +170,17 @@ void drawHome() {
   drawStatusBar();
 
   if (homeReorder) {
-    textAt(SAFE_PAD, STATUS_H + 14, "Arrange", 3, C_WHITE);
-    textAt(SAFE_PAD, STATUS_H + 42, "hold & drag tiles", 1, C_GRAY_4);
+    textAt(SAFE_PAD, STATUS_H + 12, "Arrange", 3, C_WHITE);
+    textAt(SAFE_PAD, STATUS_H + 46, "hold & drag tiles", 1, C_GRAY_4);
     // DONE button
     gfx->fillRoundRect(HOME_DONE_X, HOME_DONE_Y, HOME_DONE_W, HOME_DONE_H, 8, C_BLUE);
     textCenter(HOME_DONE_Y + HOME_DONE_H/2 - 8, "DONE", 2, C_BLACK,
                HOME_DONE_X + HOME_DONE_W/2);
   } else {
-    textAt(SAFE_PAD, STATUS_H + 14, "My Vault", 3, C_WHITE);
+    textAt(SAFE_PAD, STATUS_H + 12, "My Vault", 3, C_WHITE);
     char sub[32];
     snprintf(sub, sizeof(sub), "%u passwords secured", passwordCount);
-    textAt(SAFE_PAD, STATUS_H + 42, sub, 1, C_GRAY_4);
+    textAt(SAFE_PAD, STATUS_H + 46, sub, 1, C_GRAY_4);
   }
 
   // Static tiles (skip the one being dragged — draw a placeholder instead)
