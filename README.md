@@ -16,14 +16,12 @@ Built on a 1.8" AMOLED touchscreen ESP32‑S3. No cloud. No app account. Your va
 
 </div>
 
-> The same thing, only with fonts that are not blocky from upscaling. Screen wow actually looks like the rendering below.
+> The same thing, only with fonts that are not blocky from upscaling. Screen now actually looks like the rendering below.
 
 <p align="center">
   <img src="docs/img/showcase.svg" alt="SecureKey on-device screens — Lock, Home, and password Detail" width="100%">
   <br><sub><i>Illustrative renders of the on‑device UI · 368 × 448 AMOLED</i></sub>
 </p>
----
+
 Thanks to my friend Clause (Opus 5.5) the build has compiled, but I have not tested performance with a large number of passwords.
-
 ---
-
